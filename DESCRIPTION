@@ -1,0 +1,11 @@
+Package: GISnetwork3D
+Type: Package
+Title: A package for 3D GIS operation and 3D network analysis.
+Version: 0.1.0
+Description: First, it enables true 3D geometric operations within R and QGIS. Second, it integrates 3D capabilities throughout the accessibility workflow, including topological correction, location blending, travel-cost configuration, and network analysis. Third, it supports next-generation accessibility measures, including anisotropic accessibility assessment, summary of travel-related attributes, and multipurpose accessibility. Fourth, these capabilities are accessible through both R and a code-free QGIS interface. 
+License: MIT License
+Encoding: UTF-8
+LazyData: true
+Imports: Rcpp (>= 1.0.14), sf, dplyr, igraph, raster, sfheaders, purrr, furrr, future, BH
+LinkingTo: Rcpp, BH
+RoxygenNote: 7.3.3
