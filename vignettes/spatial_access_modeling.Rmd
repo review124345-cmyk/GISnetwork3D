@@ -1,0 +1,424 @@
+---
+title: "Spatial Access Modelling"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{GISnetwork3D: Spatial Access Modelling}
+  %\VignetteEngine{knitr::rmarkdown}
+  \usepackage[utf8]{inputenc}
+---
+
+This document demonstrate how to measure spatial accessibility with the `GISnetwork3D`.
+
+We include data preprocessing and two accessibility applications:
+
+1.  **Single-task accessibility**: access from residential buildings to grocery stores.
+2.  **Multi-task accessibility**: one optimized trip that satisfies multiple daily tasks (e.g., Grocery, Education, Transit, etc.).
+
+# 1. Load Package and Data
+
+## (a) Load packages
+
+```{r}
+library(sf)
+library(raster)
+library(GISnetwork3D)
+library(dplyr)
+library(rgl)
+```
+
+## (b) Load Data
+
+In this step, we import all datasets used in the tutorial.
+
+-   `res`: residential buildings (demand points)
+
+-   `POIs`: points of interest (supply points)
+
+-   `ped`: pedestrian network
+
+-   `DTM`: elevation raster used to add Z values
+
+```{r, message=FALSE, warning = FALSE, echo=FALSE}
+res <- st_read(system.file("extdata", "building.gpkg", package = "GISnetwork3D"))
+POIs <- st_read(system.file("extdata", "pois.gpkg", package = "GISnetwork3D"))
+ped <- st_read(system.file("extdata", "ped.gpkg", package = "GISnetwork3D"))
+DTM <- raster(system.file("extdata", "dem.tif", package = "GISnetwork3D"))
+```
+
+# 2. Pre-process Data
+
+## (a) Add Z values to POIs
+
+`POIs` are originally 2D points.\
+For 3D routing, POIs must be XYZ points. We extract elevation from `DTM` using `add_z()`.
+
+```{r, message=FALSE}
+POIs <- add_z(x = POIs, y = DTM)
+```
+
+## (b) Correct Topology
+
+Even high-quality network data may include:
+
+-   **undershoot** (lines should connect but do not),
+
+-   **overshoot** (line ends extend beyond true intersections).
+
+These errors can create false disconnections and wrong accessibility results.
+
+The `fix_line_3d` function can connect the nodes from the network within a predefined distance.
+
+Here, let's create a hypothetical case. We first create two nearly-touching lines `l`
+
+```{r}
+# Create example: two nearly-touching lines
+l <- st_sf(geometry = st_sfc(st_linestring(matrix(c(0,0,0, 3,3,0), ncol=3, byrow=TRUE)), 
+                             st_linestring(matrix(c(3,3,1, 6,6,1), ncol=3, byrow=TRUE))), 
+           crs = 3857)
+
+open3d(silent = TRUE)
+
+# Plot the lines
+lines3d(st_coordinates(l[1,]) , col="grey", lwd=4)
+lines3d(st_coordinates(l[2,]) , col="grey", lwd=4)
+spheres3d(st_coordinates(l[1,]) , col="grey", radius=0.1, alpha = 0.5)
+spheres3d(st_coordinates(l[2,]) , col="grey", radius=0.1, alpha = 0.5)
+
+axes3d() # Add axes
+view3d(theta=0, phi=-70, zoom=0.7) # Scene setting
+rglwidget() # Display the plot
+```
+
+Now, we apply the first correction method (`behaviour = 1`) with a tolerance value of 1 unit. We can see that the two originally disconnected line segments are now connected, because the endpoint of the first line segment has been moved to the starting point of the second line segment. The plot below shows the original lines (in grey) and the fixed line (in red).
+
+```{r}
+#| label: fig-fixed-lines-1
+#| fig-cap: "Fixed line (Behaviour 1)"
+#| out-width: "100%"
+
+# Snap end point within 1 unit (Behaviour 1)
+fixed1 <- fix_line_3d(l, tolerance = 1, behaviour = 1)
+
+open3d(silent = TRUE)
+
+# Plot the original lines
+lines3d(st_coordinates(l[1,]) , col="grey", lwd=4)
+lines3d(st_coordinates(l[2,]) , col="grey", lwd=4)
+spheres3d(st_coordinates(l[1,]) , col="grey", radius=0.15, alpha = 0.5)
+spheres3d(st_coordinates(l[2,]) , col="grey", radius=0.15, alpha = 0.5)
+
+
+# Plot the fixed lines
+lines3d(st_coordinates(fixed1[1,]) , col="red", lwd=9, alpha = 0.5)
+lines3d(st_coordinates(fixed1[2,]) , col="red", lwd=9, alpha = 0.5)
+
+axes3d() # Add axes
+view3d(theta=0, phi=-70, zoom=0.7) # Scene setting
+rglwidget() # Display the plot
+```
+
+Now, we apply the second correction method (`behaviour = 2`) with a tolerance value of 1 unit. We can see that the two originally disconnected line segments are now connected by adding a new line to connect the points. The plot below shows the original lines (in grey) and the fixed line (in red).
+
+```{r}
+#| label: fig-fixed-lines-2
+#| fig-cap: "Fixed line (Behaviour 2)"
+#| out-width: "100%"
+
+# Snap end point within 1 unit (Behaviour 2)
+fixed2 = fix_line_3d(l, tolerance = 1, behaviour = 2)
+
+open3d(silent = TRUE)
+
+# Plot the original lines
+lines3d(st_coordinates(l[1,]) , col="grey", lwd=4)
+lines3d(st_coordinates(l[2,]) , col="grey", lwd=4)
+spheres3d(st_coordinates(l[1,]) , col="grey", radius=0.15, alpha = 0.5)
+spheres3d(st_coordinates(l[2,]) , col="grey", radius=0.15, alpha = 0.5)
+
+# Plot the fixed lines
+lines3d(st_coordinates(fixed2[1,]) , col="red", lwd=9, alpha = 0.5)
+lines3d(st_coordinates(fixed2[2,]) , col="red", lwd=9, alpha = 0.5)
+lines3d(st_coordinates(fixed2[3,]) , col="red", lwd=9, alpha = 0.5)
+
+axes3d() # Add axes
+view3d(theta=0, phi=-70, zoom=0.7) # Scene setting
+rglwidget() # Display the plot
+```
+
+Here we apply behavior 1 (snap end nodes to nearby start nodes) with 0.5 m tolerance in 3D.
+
+```{r}
+ped <- fix_line_3d(x = ped, tolerance = 0.5, behaviour = 1)
+```
+
+The `net_cluster_3d` function allows you to identify clusters in the network and filter unwanted clusters. For simplicity, we only retain the largest cluster.
+
+```{r}
+ped <- net_cluster_3d(l = ped, filter = 1)
+```
+
+## (c) Blend Locations
+
+Network algorithms move through **nodes** and **edges**.\
+If demand/supply points are not integrated into the network geometry, nearest-node assignment can be less accurate.
+
+With the `blend_point_3d` function, we blend residential building and POIs into the network by splitting the network at the nearest point.
+
+Here, we will first offer an illustrative example before we dive into the data prepossessing. In the following code, we create four 3D linestrings, named `l`. Then, we add a new column named `restriction`, where a value of 1 indicates that adding new vertices to the linedtring is not allowed, and a value of 0 indicates that it is allowed. We also create three 3D points in `pt`, which are to be blended into the network `l`.
+
+```{r}
+# Create a 3D linestrings
+l <- st_sf(
+  geometry = st_sfc( st_linestring(matrix(c(0,0,0, 1,2,1), ncol=3, byrow=TRUE)),
+                     st_linestring(matrix(c(1,2,1, 3,3,2), ncol=3, byrow=TRUE)), 
+                     st_linestring(matrix(c(3,3,2, 5,2,3), ncol=3, byrow=TRUE)),
+                     st_linestring(matrix(c(5,2,3, 7,0,4), ncol=3, byrow=TRUE))),
+  crs = 3857)
+
+# Assign restriction
+l$restriction <- c(1,0,0,1)
+
+# Create some points near the line
+pt <- st_sf(
+  geometry = st_sfc( st_point(c(1,1,1)), 
+                     st_point(c(4,2.5,3.5)), 
+                     st_point(c(6,0.5,3.5)) ),
+  crs = 3857) %>% st_as_sf()
+```
+
+Now, we use the `blend_point_3d` function to blend the points in `pt` into `l` without restriction. In the plot, blue points represent points from `pt`, grey points represent nodes from `l`, and red points represent the resulting blended vertices. We can see that these vertices represent the points on the line segment that are closest to each input point.
+
+```{r}
+#| label: fig-blend.noRestriction
+#| fig-cap: "Blending Without Restriction"
+
+# Blend points into linestring
+blended <- blend_point_3d(pt, l) # Without restriction
+
+# Plot the result
+open3d(silent = TRUE)
+spheres3d(st_coordinates(pt), col = "blue", radius = 0.15, alpha = 0.6)
+lines3d(
+  st_coordinates(l), 
+  col = c( "grey1", "grey1", "grey90", "grey90", "grey90", "grey90", "grey1", "grey1" ), 
+  lwd = 4, lty = 2)
+
+spheres3d(st_coordinates(l), col = "grey", radius = 0.16)
+spheres3d(st_coordinates(blended), col = "red", radius = 0.15, alpha = 0.6)
+axes3d()
+view3d(theta = 0, phi = -50, zoom = 0.7)
+rglwidget()
+```
+
+Now, we use the `blend_point_3d` function to blend the points in the set `pt` with the line segment `l`, subject to restriction. Grey lines indicate allowed blending, while black lines indicate disallowed blending. As shown in the plot, only one vertex is generated, because the closest points on the lines to the other two points coincide with the restricted lines.
+
+```{r}
+#| label: fig-blend.withRestriction
+#| fig-cap: "Blending With Restriction"
+
+# Blend points into linestring
+blended.restriction <- blend_point_3d(pt, l, restriction = "restriction") # With restriction
+
+# Plot the result
+open3d(silent = TRUE)
+
+spheres3d(st_coordinates(pt), col = "blue", radius = 0.15, alpha = 0.6)
+
+lines3d(st_coordinates(l), 
+        col = c("grey1", "grey1", "grey90", "grey90", "grey90", "grey90", "grey1", "grey1"),
+        lwd = 4, lty = 2)
+
+spheres3d(st_coordinates(l), col = "grey", radius = 0.16)
+spheres3d(st_coordinates(blended.restriction), 
+          col = "red", radius = 0.15, alpha = 0.6)
+axes3d()
+view3d(theta = 0, phi = -50, zoom = 0.7)
+rglwidget()
+```
+
+Here, we blend the `res` and `POIs` into the `ped`. The `split = TRUE` allows user to split the network at the vertices nearest to each point.
+
+```{r}
+ped <- blend_point_3d(res, ped, split = TRUE, restriction = "Restriction")
+ped <- blend_point_3d(POIs, ped, split = TRUE, restriction = "Restriction")
+```
+
+## (d) Setup Network
+
+The `sf_to_net_full_3d()` function converts lines to a directed `network_3d` object and computes edge costs (e.g., time, energy), including directional effects.
+
+It generates a directed network graph from input `sf LINESTRING` object and supports the calculation of slope-and-direction sensitive (1) walking time; (2) energy consumption; and (3) the cost of walking on segments with a slope greater than or equal to a user-defined threshold. Furthermore, the function supports (1) network with both bidirectional and directed paths; (2) time panalty (e.g., waiting time at crosswalks); and (3) fixed travel rate (e.g., riding escalator).
+
+In `ped`, we included *"Direction"* field to indicate the flow of movement for each edge. We included *"force.pace"* field to assign a fixed travel pace (e.g., lift and escalator). We also included the *"wait.time"* to assign time penalty (e.g., wait time for lift and crossing). Below we convert the `ped` into a `network3d` object for modelling accessibility.
+
+```{r}
+net <- sf_to_net_full_3d(
+  l = ped,
+  direction = "Direction",
+  force.pace = "force.pace",
+  add.time = "wait.time",
+  p_slope = 8
+)
+
+print(net)
+```
+
+As shown `print(net)` above, the result is a `network_3d` object. This object consist of edges and nodes in `sf LINESTRING` and `sf POINT` formats. In the nodes, the `"nID"` is the unique identifiers for each node. In the edges, the `"FROM"` and `"TO"` are the `"nID"` of the start and end nodes for the particular edge. From the `edges`, in addition to the original fields from the input `l`, additional fields include the walking time `"time"` and energy `"energy"`, 3D length `"len3d"` and travel costs spent on path with slope ≥ defined slope threshold `c("slope.time", "slope.energy", "slope.len3d")`. You can also see that those edges with `Direction = 0` are duplicated, while their travel costs are different. It is because of the varied travel rates by direction and slope. In a nutshell, we create dual weights for bi-directed edges by adding a reversed duplicate.
+
+# 3. Case A — Accessibility to grocery stores (single-task)
+
+This section will demonstrate the use of the function `access3d` to calculate the accessibility to the grocery store for each residential building in the study area.
+
+## (a) Computing Accessibility Indicators
+
+We compute nearest-destination accessibility (from home to grocery store) under:
+
+-   `mode = "in"`: destination -\> origin,
+
+-   `mode = "out"`: origin -\> destination,
+
+-   `mode = "both"`: round trip.
+
+-   `threshold = 600`: Count destination within 10 minutes
+
+-   `threshold = 1200`: Count destination within 20 minutes
+
+This reveals direction-sensitive behavior in 3D movement.
+
+### (a1) Travel Time
+
+```{r}
+# Extract grocery store from POIs
+grocery = POIs %>% subset(Class == "Grocery")
+
+grocery_in_time <- access3d(
+  net = net, o = res, d = grocery,
+  mode = "in", weight = "time",
+  threshold = 600, avai_w = NULL,
+  buf = 2000)
+
+grocery_out_time <- access3d(
+  net = net, o = res, d = grocery,
+  mode = "out", weight = "time",
+  threshold = 600, avai_w = NULL,
+  buf = 2000)
+
+grocery_both_time <- access3d(
+  net = net, o = res, d = grocery,
+  mode = "both", weight = "time",
+  threshold = 1200, avai_w = NULL,
+  buf = 2000)
+
+head(grocery_in_time)
+```
+
+### (a2) Deriving Path Attributes
+
+`access3d_summary()` extends `access3d()` by summarising attributes along the shortest path itself.
+
+Below we route by **least energy** and summarise:
+
+-   total time and energy (`sum_v`),
+
+-   weighted-normalised share of crossing/stair segments (`pw_sum_v` + `p_norm`).
+
+Users can supply the field names from the edges of the network `net$edges` to `sum_v`, `w_sum_v`, `w_sum_w`, `p_sum_v`, `pw_sum_v`, and `p_norm` to specify the statistics to be used. If specified, this function supports calculating the following four statistical values and can complete the calculation in one go.
+
+-   Simple sum (`sum_v`): Sum of each column’s values across route edges.
+
+-   Weighted sum (`w_sum_v`, `w_sum_w`): Sum of (`w_sum_v` \* `w_sum_w`) across route edges.
+
+-   Normalised sum (`p_sum_v`, `p_norm`): Sum of `p.sum_v` divided by sum of `p_norm` across route edges.
+
+-   Weighted-normalised sum (`pw_sum_v`, `p_norm`): Sum of (`pw_sum_v` \* `p_norm`) divided by sum of `p_norm` across route edges.
+
+```{r}
+grocery_in_energy_summary <- access3d_summary(
+  net = net, o = res, d = grocery,
+  mode = "in", weight = "energy",
+  threshold = 0.5615354, avai_w = NULL,
+  buf = 2000, geom = TRUE,
+  sum_v = c("time", "energy"),
+  pw_sum_v = c("Crossing", "Staircase"),
+  p_norm = "len3d"
+)
+
+grocery_out_energy_summary <- access3d_summary(
+  net = net, o = res, d = grocery,
+  mode = "out", weight = "energy",
+  threshold = 0.5615354, avai_w = NULL,
+  buf = 2000, geom = TRUE,
+  sum_v = c("time", "energy"),
+  pw_sum_v = c("Crossing", "Staircase"),
+  p_norm = "len3d"
+)
+
+grocery_both_energy_summary <- access3d_summary(
+  net = net, o = res, d = grocery,
+  mode = "both", weight = "energy",
+  threshold = 1.123071, avai_w = NULL,
+  buf = 2000, geom = TRUE,
+  sum_v = c("time", "energy"),
+  pw_sum_v = c("Crossing", "Staircase"),
+  p_norm = "len3d"
+)
+
+head(grocery_both_energy_summary)
+```
+
+As shown above, the function returns the origin id, origin node, destination id, destination node, total travel costs, count of destinations within the threshold costs, leg of the trip, and summary of the trip attributes.
+
+Below illustrates the differences between the least-time and least-energy accessibility. For approximately 10% and 20% of residential buildings, the travel time using the least-energy route is 0.9 minutes and 0.8 minutes longer, respectively, than using the least-time route.
+
+```{r}
+# Difference in travel time between least-time and least-energy routing
+round(
+  quantile(
+    grocery_both_time$costs - grocery_both_energy_summary$time, probs = seq(0, 1, 0.1)) / 60, 1
+  )
+```
+
+# 4. Case B — Multi-task accessibility
+
+Now we ask a different planning question:\
+“How quickly can each residential location complete **multiple daily tasks** in one optimized tour?” In this demonstration, we will find the best least-time route to travel through to fulfill five functional tasks: 1) Catering, 2) Education, 3) Grocery, 4) Leisure, and 5) Transit for each residential building.
+
+## (a) Prepare data
+
+We need to prepare a list object for the destination.
+
+```{r}
+# Split POIs by functional tasks
+task_pt <- POIs
+task_pt <- split(POIs, POIs$Class)
+names(task_pt)
+```
+
+## (b) Compute optimised multi-task accessibility + summaries
+
+`access3d_multipurpose_summary()` returns:
+
+-   optimised route costs,
+
+-   selected task stops,
+
+-   requested path summaries,
+
+-   geometry (if `geom = TRUE`).
+
+```{r}
+access_multitask <- access3d_multipurpose_summary(
+  start_pt = res,
+  task_pt = task_pt,
+  net = net,
+  geom = TRUE,
+  weight = "time",
+  sum_v = c("time", "energy"),
+  pw_sum_v = c("Crossing", "Staircase"),
+  p_norm = "len3d"
+)
+head(access_multitask)
+round(quantile(access_multitask$time, probs = seq(0,1,0.1))/60, 1)
+```
+
+We can see from above the return from the function. It returns the ID of the origin, the travel costs, the ID and nID of the intermediate stops before returning to the origin, as well as the summary of the path attributes. Within the study area, approximately 90% of residential buildings are located within the 29.7-minute accessibility coverage that meets five daily needs, indicating that the area are relatively well self-contained.

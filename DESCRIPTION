@@ -1,11 +1,31 @@
 Package: GISnetwork3D
 Type: Package
-Title: A package for 3D GIS operation and 3D network analysis.
-Version: 0.1.0
-Description: First, it enables true 3D geometric operations within R and QGIS. Second, it integrates 3D capabilities throughout the accessibility workflow, including topological correction, location blending, travel-cost configuration, and network analysis. Third, it supports next-generation accessibility measures, including anisotropic accessibility assessment, summary of travel-related attributes, and multipurpose accessibility. Fourth, these capabilities are accessible through both R and a code-free QGIS interface. 
-License: MIT License
+Title: Three-Dimensional GIS Operations and Network Analysis
+Version: 0.1.1
+Authors@R: c(
+    person("XXXX", "XX", , "XXXX@mail.com", role = c("aut", "cre"))
+  )
+Description: Measures three-dimensional line geometry and constructs directed
+    spatial networks from simple features. Preserves elevation when identifying
+    network endpoints and provides segment lengths, gradients, and explicit
+    edge costs. Inputs use projected coordinates in metres and elevations in
+    metres. Supports reproducible preparation of networks for subsequent
+    routing and accessibility analysis.
+License: GPL-3
 Encoding: UTF-8
-LazyData: true
-Imports: Rcpp (>= 1.0.14), sf, dplyr, igraph, raster, sfheaders, purrr, furrr, future, BH
+Depends:
+    R (>= 4.1.0)
+Imports: Rcpp (>= 1.0.14), sf, dplyr (>= 1.1.0), igraph, raster, sfheaders, purrr, furrr, future, rlang, stats
 LinkingTo: Rcpp, BH
+URL: https://github.com/review124345-cmyk/GISnetwork3D
+BugReports: https://github.com/review124345-cmyk/GISnetwork3D/issues
+Suggests:
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0),
+    rgl
 RoxygenNote: 7.3.3
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.0

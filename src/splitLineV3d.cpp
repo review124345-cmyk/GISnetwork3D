@@ -20,7 +20,6 @@ DataFrame splitLineV3d_cpp(NumericVector x,
 
   // Initialize variables
   int currentNewL1 = 1; // Start new linestring index
-  int currentOriginalL1 = L1[0]; // Track original linestring index
 
   X.push_back(x[0]);
   Y.push_back(y[0]);

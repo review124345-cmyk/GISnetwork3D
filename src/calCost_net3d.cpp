@@ -1,11 +1,11 @@
 // [[Rcpp::depends(BH)]]
 #include <Rcpp.h>
 #include <vector>
-#include <iostream>
 #include <boost/geometry.hpp>
 #include <cmath>
 using namespace Rcpp;
 namespace bg = boost::geometry;
+const double pi = std::acos(-1.0);
 
 // Define data type: <POINT2D>
 typedef bg::model::point<double, 2, bg::cs::cartesian> POINT2D;
@@ -20,7 +20,7 @@ double tobr_hf_pace(double gradientSlope) {
 
 // Function for campbell.pace
 double campbell_pace(double degreeSlope, double a, double b, double c, double d, double e) {
-  double r = c * (1 / (M_PI * b * (1 + pow((degreeSlope - a) / b, 2)))) + d + e * degreeSlope;
+  double r = c * (1 / (pi * b * (1 + pow((degreeSlope - a) / b, 2)))) + d + e * degreeSlope;
   return 1 / r;
 }
 
@@ -40,7 +40,7 @@ double EE(double speed, double percentSlope) {
 double calslope(double hdist, double vdist, const std::string& output_type) {
   // Calculate the slope values
   double percent_slope = (vdist / hdist) * 100;
-  double degree_slope = atan(vdist / hdist) * (180 / M_PI);
+  double degree_slope = atan(vdist / hdist) * (180 / pi);
   double gradient_slope = vdist / hdist;
 
   // Return the requested output
@@ -49,12 +49,9 @@ double calslope(double hdist, double vdist, const std::string& output_type) {
   } else if (output_type == "degrees") {
     return degree_slope;
   } else if (output_type == "gradient") {
-    return gradient_slope;
-  } else {
-    std::cerr << "Invalid output type. Please choose 'percent', 'degrees', or 'gradient'." << std::endl;
-    return NAN; // Return NaN for invalid input
+    return gradient_slope;}
+  return NA_REAL;
   }
-}
 
 //_______________________________________________________________________________________________________________________________
 // ---> calCost_net3d_THF_cpp - Calculate the travel cost for each linestring

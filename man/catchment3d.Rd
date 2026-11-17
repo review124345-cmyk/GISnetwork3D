@@ -7,82 +7,99 @@
 catchment3d(
   o,
   net,
-  mode,
+  mode = c("out", "in", "both"),
   weight,
   threshold,
-  searchDist,
-  output = "ConvexHull",
-  ncores = 4,
-  nrows = 2,
-  ncols = 2
+  search_dist,
+  output = c("convex_hull", "df", "point"),
+  ncores = 4L,
+  nrows = 2L,
+  ncols = 2L
 )
 }
 \arguments{
-\item{o}{An \code{sf} object with 3D \code{POINT} geometry representing origin points, with an optional \code{character} column \code{nID} (nearest network node).}
+\item{o}{An \code{sf} object with XYZ \code{POINT} geometry representing origins.}
 
-\item{net}{A \code{list} containing \code{nodes} (3D \code{sf} \code{POINT} objects) and \code{edges} (3D \code{sf} \code{LINESTRING} objects), typically from \code{\link[GISnetwork3D]{sf_to_net3d}}.}
+\item{net}{A \code{network_3d} object.}
 
-\item{mode}{A \code{character} value specifying directionality: \code{"out"} (origin to destination), \code{"in"} (destination to origin), or \code{"both"} (round trip, minimising sum of out and in costs).}
+\item{mode}{Directionality: \code{"out"}, \code{"in"}, or \code{"both"}.}
 
-\item{weight}{A \code{character} value specifying the edge attribute column in \code{net$edges} for travel cost (e.g., \code{"time"}).}
+\item{weight}{Character scalar naming edge cost field in \code{net$edges}.}
 
-\item{threshold}{A non-negative \code{numeric} value specifying the maximum cumulative cost (e.g., travel time) for the catchment.}
+\item{threshold}{Non-negative numeric cost threshold.}
 
-\item{searchDist}{A non-negative \code{numeric} value specifying the maximum Euclidean distance to search for reachable nodes (spatial cutoff).}
+\item{search_dist}{Non-negative numeric Euclidean search distance for tiled}
 
-\item{output}{A \code{character} value specifying the output format: \code{"df"} (node IDs), \code{"point"} (reachable nodes as \code{sf} points), \code{"ConvexHull"} (convex hull polygons), or \code{"line"} (reachable edges as \code{sf} linestrings) (default: \code{"ConvexHull"}).}
+\item{output}{One of \code{"convex_hull"}, \code{"df"}, or \code{"point"}.}
 
-\item{ncores}{A positive \code{integer} value specifying the number of parallel workers (default: 4).}
+\item{ncores}{Positive integer number of parallel workers.}
 
-\item{nrows}{A non-negative \code{integer} value specifying the number of rows for spatial tiling (default: 2).}
+\item{nrows}{Positive integer number of tile rows.}
 
-\item{ncols}{A non-negative \code{integer} value specifying the number of columns for spatial tiling (default: 2).}
+\item{ncols}{Positive integer number of tile columns.}
 }
 \value{
-Depends on \code{output}:
+Depending on \code{output}:
 \describe{
-  \item{\code{df}}{A \code{data.frame} with columns: \code{oID} (\code{integer}, \code{numeric}, or \code{character}, origin identifier) and reachable node IDs.}
-  \item{\code{point}}{An \code{sf} object with 3D \code{POINT} geometries of reachable nodes, including \code{oID}.}
-  \item{\code{ConvexHull}}{An \code{sf} object with 3D \code{POLYGON} geometries (convex hulls of catchments), including \code{oID}.}
-  \item{\code{line}}{An \code{sf} object with 3D \code{LINESTRING} or \code{MULTILINESTRING} geometries of reachable edges, including \code{oID}.}
+\item{\code{"df"}}{A \code{data.frame} of reachable node IDs by origin.}
+\item{\code{"point"}}{An \code{sf} POINT object of reachable nodes by origin.}
+\item{\code{"ConvexHull"}}{An \code{sf} polygon object of convex hull catchments by origin.}
 }
 }
 \description{
-Identifies the network catchment (reachable nodes or edges) within a specified cost threshold for each origin point in a 3D network, with support for parallel computation.
+Identifies reachable nodes/edges/geometries within a network cost threshold
+for each origin point in a 3D network.
 }
 \details{
-For each origin point in \code{o}, the function computes the set of nodes or edges reachable within the \code{threshold} cost along a 3D network, constrained by a \code{searchDist} Euclidean cutoff. If \code{nID} is missing in \code{o}, the nearest node is assigned using \code{\link[GISnetwork3D]{nearestNode3d}}. The \code{mode} parameter determines directionality, with \code{"both"} minimising the sum of out-and-in costs. Outputs include node IDs, 3D point geometries, convex hull polygons, or 3D linestring geometries. Origins are divided into \code{nrows} x \code{ncols} spatial tiles, and reachable nodes within \code{buf} distance of each tile are identified in parallel using \code{ncores} workers.
+For each origin, this function computes reachable network elements whose
+least-cost is no greater than \code{threshold}.
+
+The function:
+\enumerate{
+\item Assigns nearest network node IDs (\code{nID}) to origins if missing.
+\item Tiles origins against network nodes using \code{search_dist}.
+\item Builds per-tile subset networks.
+\item Runs catchment computation in parallel and merges outputs.
+}
 }
 \examples{
 \dontrun{
+# Load data from package
+library(GISnetwork3D)
 
-#' # Create origin and destination points
-o = st_sf(geometry = st_sfc(
-  st_point(c(0, 0, 1)),
-  st_point(c(3, 4, 3.5))
-))
+# Load data from package
+# Import residential buildings
+res <- st_read(
+  system.file("extdata", "building.gpkg", package = "GISnetwork3D"),
+  quiet = TRUE)[c(1,50),]
 
-# Create a line network
-l = st_sf(geometry = st_sfc(
-  st_linestring(matrix(c(0,0,0, 50, 50, 1), ncol=3, byrow=TRUE)),
-  st_linestring(matrix(c(50, 50, 1, 100, 100, 2), ncol=3, byrow=TRUE)),
-  st_linestring(matrix(c(0,0,0, 0,100,3), ncol=3, byrow=TRUE)),
-  st_linestring(matrix(c(0,100,3, 0,150,3.5), ncol=3, byrow=TRUE)),
-  st_linestring(matrix(c(0,150,3.5, 10,170,4), ncol=3, byrow=TRUE)),
-  st_linestring(matrix(c(100,100,4, 130,180,5), ncol=3, byrow=TRUE))
-))
-l = blendPT3d(o, l) # Blend points to the line network
-l = splitNearestV3d(o, l) # Split network by the nearest vertices for the origins and destinations
-l$direction = rep(0, nrow(l)) # Assumes bi-directional
+# Import pedestrian network
+ped <- st_read(
+  system.file("extdata", "ped.gpkg", package = "GISnetwork3D"),
+  quiet = TRUE)
 
-# Create 3D network with Tobler's hiking function for cost
-net = sf_to_net3d.full(l, direction = "direction", CF = "Tobler")
+# Create network
+net <- sf_to_net_full_3d(
+  l = ped,
+  direction = "Direction",
+  force.pace = "force.pace",
+  add.time = "wait.time",
+  p_slope = 8)
 
-# Identify network nodes for o and d
-o = nearestNode3d(net$nodes, o)
+# Get the catchment area (5 minute) from each residential buildings
+catch <- catchment3d(o = res,
+                     net = net,
+                     mode = "out",
+                     weight = "time",
+                     threshold = 300,
+                     search_dist = 1000,
+                     output = "convex_hull")
 
-# Compute accessibility
-result = catchment3d(o, net, mode = "out", weight = "time", threshold = 200, searchDist = 300)
-print(result)
+plot(catch) + points(res, add = TRUE)
+
+# Plot the catchment and the residential buildings
+plot(catch, reset = FALSE, col = c("blue", "green"))
+plot(st_geometry(res),
+     pch = 21, cex = 2, col = "black", bg = c("blue", "green"), add = TRUE)
 }
 }
